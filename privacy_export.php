@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__.'/helpers.php'; require_login();
+require_once __DIR__.'/src/helpers.php'; require_login();
 $uid=(int)current_user()['id'];
 $fetch=function(string $sql) use ($uid): array { $q=db()->prepare($sql); $q->execute([$uid]); return $q->fetchAll(); };
 $data=[

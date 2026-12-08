@@ -8,8 +8,8 @@
 ## Installation (XAMPP)
 1. Copy this folder into `C:\xampp\htdocs\money-tracking-system`.
 2. Start Apache and MySQL in XAMPP.
-3. Open phpMyAdmin and import `mts.sql`.
-4. Set `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASS` in the PHP server environment, or adjust local defaults in `config.php`.
+3. Open phpMyAdmin and import `database/mts.sql` (for a database you already have, import `database/upgrade_topics_1_7.sql` instead).
+4. Set `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASS` in the PHP server environment, or adjust local defaults in `src/config.php`.
 5. Set the OpenAI key on the server (optional):
    - Windows PowerShell for current terminal: `$env:OPENAI_API_KEY="your_key"`
    - Or set it in Apache's environment configuration. Never place the key in JavaScript or commit it to Git.
@@ -31,10 +31,27 @@ AI receives only a summarized set of the signed-in user's own financial records.
 - Documented user-scoped JSON API with revocable bearer tokens and OpenAPI contract
 - CSV transaction import/export and durable database outbox with a CLI subscriber demo
 - Docker Compose setup and a Kubernetes starter manifest
-- Architecture/topic map and ISO/IEC 25010 review checklist in `ARCHITECTURE.md`
+- Architecture/topic map and ISO/IEC 25010 review checklist in `docs/ARCHITECTURE.md`
 
 ## Integration and deployment notes
-See `ARCHITECTURE.md` and `COURSE_ARTIFACTS.md` for the topic 1–7 map, architecture diagrams, framework mappings and implementation limits. See `OPERATIONS.md` for migration and backup guidance. Importing transactions requires the header `date,type,category,amount,description`. API tokens are created under Integration, shown once, and can be restricted to read or write with a fixed expiry; send them as `Authorization: Bearer <token>`. The versioned API is under `/api/v1/`; import `postman_collection.json` for sample requests. Use HTTPS outside local development. For existing databases, apply `upgrade_topics_1_7.sql` after updating the app. For containers, copy `.env.example` to `.env`, replace both placeholder passwords with strong random values, then run `docker compose up --build`. Kubernetes requires an external MySQL database and a Secret named `mts-secrets` (create it with `kubectl create secret generic mts-secrets --from-literal=db-host=... --from-literal=db-user=... --from-literal=db-pass=...`). Replace the example image tag with the image in your registry. `k8s/ingress-tls.example.yaml` is an ingress-controller-specific TLS starting point. Keep web replicas at one until PHP sessions use shared storage.
+See `docs/ARCHITECTURE.md` and `docs/COURSE_ARTIFACTS.md` for the topic 1–7 map, architecture diagrams, framework mappings and implementation limits. See `docs/OPERATIONS.md` for migration and backup guidance. Importing transactions requires the header `date,type,category,amount,description`. API tokens are created under Integration, shown once, and can be restricted to read or write with a fixed expiry; send them as `Authorization: Bearer <token>`. The versioned API is under `/api/v1/`; import `docs/api/postman_collection.json` for sample requests (the OpenAPI contract is `docs/api/openapi.yaml`). Use HTTPS outside local development. For existing databases, apply `database/upgrade_topics_1_7.sql` after updating the app. For containers, copy `.env.example` to `.env`, replace both placeholder passwords with strong random values, then run `docker compose up --build`. Kubernetes requires an external MySQL database and a Secret named `mts-secrets` (create it with `kubectl create secret generic mts-secrets --from-literal=db-host=... --from-literal=db-user=... --from-literal=db-pass=...`). Replace the example image tag with the image in your registry. `deploy/k8s/ingress-tls.example.yaml` is an ingress-controller-specific TLS starting point. Keep web replicas at one until PHP sessions use shared storage.
+
+## Project structure
+```
+index.php               Web front controller (pages and forms)
+api.php, api/v1/        JSON API (versioned entry point: /api/v1/)
+health.php              Health check for Docker and Kubernetes
+worker.php              CLI event subscriber (php worker.php --loop)
+privacy_export.php      Download your personal data as JSON
+transactions.csv.php    Download your transactions as CSV
+src/                    Shared PHP code: config.php, helpers.php
+assets/                 Browser files: style.css, app.js
+database/               SQL: mts.sql (full schema), upgrade_topics_1_7.sql
+docs/                   ARCHITECTURE.md, COURSE_ARTIFACTS.md, OPERATIONS.md, ai-integration.md
+docs/api/               openapi.yaml, postman_collection.json
+deploy/k8s/             Kubernetes manifests
+Dockerfile, docker-compose.yml, .dockerignore, .env.example, .htaccess
+```
 
 ## Important
 This is an educational starter implementation. Review, test, harden, and adapt it before public deployment. Add HTTPS, rate limiting, backups, production error logging, and a formal privacy notice before handling real financial data.

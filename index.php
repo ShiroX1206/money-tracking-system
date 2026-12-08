@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/helpers.php';
+require_once __DIR__ . '/src/helpers.php';
 verify_csrf();
 $page = $_GET['page'] ?? 'dashboard';
 if ($page === 'logout') {
@@ -311,7 +311,7 @@ if ($page === 'ai') {
         </form>
         <p class="muted">AI output may be inaccurate and is informational, not financial advice.</p>
     </section>
-    <script src="app.js"></script><?php layout_footer();
+    <script src="assets/app.js"></script><?php layout_footer();
     exit;
 }
 if ($page === 'report') {
@@ -323,7 +323,7 @@ if ($page === 'report') {
         <article id="report" class="report"></article>
         <p class="muted">AI report is informational. Verify all figures against your transaction records.</p>
     </section>
-    <script src="app.js"></script><?php layout_footer();
+    <script src="assets/app.js"></script><?php layout_footer();
     exit;
 }
 $summary = user_summary($uid);

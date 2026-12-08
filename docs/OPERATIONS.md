@@ -2,7 +2,7 @@
 
 ## Database updates
 
-For a new database, import `mts.sql`. For a database already in use, back it up first, update the app files, then apply `upgrade_topics_1_7.sql`. This additive script can be re-run. Keep a copy of the SQL file used with each deployed app version; a future release should move these changes into numbered, tracked migrations.
+For a new database, import `database/mts.sql`. For a database already in use, back it up first, update the app files, then apply `database/upgrade_topics_1_7.sql`. This additive script can be re-run. Keep a copy of the SQL file used with each deployed app version; a future release should move these changes into numbered, tracked migrations.
 
 ## Backup and restore
 

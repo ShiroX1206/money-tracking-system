@@ -1,6 +1,6 @@
 <?php
 // CLI event subscriber. Use --loop for a continuously running worker.
-require_once __DIR__.'/helpers.php';
+require_once __DIR__.'/src/helpers.php';
 if (PHP_SAPI!=='cli') { http_response_code(404); exit; }
 
 function process_events(): int {

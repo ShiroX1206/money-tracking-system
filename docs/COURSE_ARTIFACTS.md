@@ -47,7 +47,7 @@ flowchart TB
 | Preliminary | Scope: personal finance tracking for an individual user; principles: data ownership, least privilege, simple interfaces. |
 | A: Architecture Vision | Business and system-layer diagram above; goals and stakeholders. |
 | B: Business Architecture | User journeys: capture income/expense, establish budget, review monthly overview. |
-| C: Information Systems Architecture | `mts.sql`, API contract, and ownership boundaries for user financial data. |
+| C: Information Systems Architecture | `database/mts.sql`, API contract, and ownership boundaries for user financial data. |
 | D: Technology Architecture | PHP/Apache/MySQL runtime, Docker Compose, Kubernetes starting point. |
 | E–F: Opportunities, solutions, migration | Move from a single app to separately deployed API/worker only when scaling and operational needs justify it. |
 | G: Implementation Governance | Review access control, migrations, backups, API contract and quality checklist before release. |

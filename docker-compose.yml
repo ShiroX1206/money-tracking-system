@@ -17,7 +17,7 @@ services:
       MYSQL_USER: mts
       MYSQL_PASSWORD: ${DB_PASS:?Set DB_PASS in .env}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
-    volumes: ["mysql_data:/var/lib/mysql", "./mts.sql:/docker-entrypoint-initdb.d/01-mts.sql:ro"]
+    volumes: ["mysql_data:/var/lib/mysql", "./database/mts.sql:/docker-entrypoint-initdb.d/01-mts.sql:ro"]
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 5s
