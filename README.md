@@ -34,7 +34,7 @@ AI receives only a summarized set of the signed-in user's own financial records.
 - Architecture/topic map and ISO/IEC 25010 review checklist in `ARCHITECTURE.md`
 
 ## Integration and deployment notes
-See `ARCHITECTURE.md` for the topic 1–7 map and implementation limits. Importing transactions requires the header `date,type,category,amount,description`. API tokens are created under Integration and shown once; send them as `Authorization: Bearer <token>`. Use HTTPS outside local development. For existing databases, apply the added `api_tokens` and `integration_events` table definitions in `mts.sql` once. `docker compose up --build` starts the local container setup; the included credentials are for local development only. Kubernetes requires an external MySQL database and a Secret named `mts-secrets`.
+See `ARCHITECTURE.md` for the topic 1–7 map and implementation limits. Importing transactions requires the header `date,type,category,amount,description`. API tokens are created under Integration and shown once; send them as `Authorization: Bearer <token>`. Use HTTPS outside local development. For existing databases, apply `upgrade_topics_1_7.sql` once. `docker compose up --build` starts the local container setup; the included credentials are for local development only. Kubernetes requires an external MySQL database and a Secret named `mts-secrets`.
 
 ## Important
 This is an educational starter implementation. Review, test, harden, and adapt it before public deployment. Add HTTPS, rate limiting, backups, production error logging, and a formal privacy notice before handling real financial data.
