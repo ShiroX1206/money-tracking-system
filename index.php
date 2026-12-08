@@ -47,7 +47,7 @@ if (in_array($page, ['login', 'register'], true)) {
     if (!empty($error))
         echo '<div class="error">' . e($error) . '</div>';
     ?>
-    <form method="post" class="panel"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+    <form method="post" class="panel auth"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
         <?php if ($page === 'register'): ?><label>Full name<input name="name" required></label><?php endif; ?>
         <label>Email<input type="email" name="email" required></label><label>Password<input type="password" name="password"
                 minlength="<?= $page === 'register' ? 12 : 1 ?>" required></label>
@@ -227,7 +227,7 @@ if ($page === 'integration') {
     $q=db()->prepare("SELECT id,event_type,status,attempts,created_at FROM integration_events WHERE user_id=? ORDER BY id DESC LIMIT 20"); $q->execute([$uid]); $events=$q->fetchAll();
     layout_header('Integration tools'); if (!empty($_SESSION['new_api_token'])) { echo '<div class="notice">Copy this token now; it will not be shown again: <code>'.e($_SESSION['new_api_token']).'</code></div>'; unset($_SESSION['new_api_token']); } ?>
     <section class="panel"><h2>API tokens</h2><form method="post"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="create_token"><label>Token label<input name="label" maxlength="80" required></label><label>Access<select name="scope"><option value="read">Read only</option><option value="write">Write only</option><option value="read_write">Read and write</option></select></label><label>Expires after<select name="valid_days"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">365 days</option></select></label><button>Create token</button></form>
-    <?php foreach($tokens as $t): ?><p><?=e($t['label'])?> · <?=e($t['scope'])?> · <?=e($t['expires_at']??'Legacy token: no expiry')?> · <?=$t['revoked_at']?'Revoked':'Active'?><?php if(!$t['revoked_at']): ?><form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="revoke_token"><input type="hidden" name="token_id" value="<?=$t['id']?>"><button>Revoke</button></form><?php endif; ?></p><?php endforeach; ?></section>
+    <?php foreach($tokens as $t): ?><p><?=e($t['label'])?> · <?=e($t['scope'])?> · <?=e($t['expires_at']??'Legacy token: no expiry')?> · <?=$t['revoked_at']?'Revoked':'Active'?><?php if(!$t['revoked_at']): ?><form method="post" class="inline-form"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="revoke_token"><input type="hidden" name="token_id" value="<?=$t['id']?>"><button>Revoke</button></form><?php endif; ?></p><?php endforeach; ?></section>
     <section class="panel"><h2>Recent integration events</h2><?php foreach($events as $ev): ?><p>#<?=$ev['id']?> <?=e($ev['event_type'])?> · <?=e($ev['status'])?> · <?=e($ev['created_at'])?></p><?php endforeach; ?><p class="muted">Process queued events with php worker.php. Production deployments should use RabbitMQ or Kafka.</p></section><?php layout_footer(); exit;
 }
 if ($page === 'import') {
@@ -248,7 +248,7 @@ if ($page === 'privacy') {
     }
     layout_header('Privacy and account data'); if (!empty($error)) echo '<div class="error">'.e($error).'</div>'; ?>
     <section class="panel"><h2>Data use</h2><p>This local application stores your profile, transactions, budgets, savings goals, and integration history in its MySQL database. AI features send a summary of your financial records and your prompt to the AI provider configured by the server only after you check the consent box for that request. Do not enter bank credentials or other secrets. Your account data is retained until you remove it or an administrator deletes the database.</p><p><a href="privacy_export.php">Download a JSON copy of your personal data</a></p></section>
-    <section class="panel"><h2>Remove account and associated records</h2><p>This permanently removes your account and related transactions, budgets, savings goals, tokens, import history, queued events, metrics and audit entries.</p><form method="post"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="delete_account"><label>Type DELETE to confirm<input name="confirm_text" required autocomplete="off"></label><label>Confirm your password<input type="password" name="password" required autocomplete="current-password"></label><button>Delete my account and data</button></form></section><?php layout_footer(); exit;
+    <section class="panel"><h2>Remove account and associated records</h2><p>This permanently removes your account and related transactions, budgets, savings goals, tokens, import history, queued events, metrics and audit entries.</p><form method="post"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="delete_account"><label>Type DELETE to confirm<input name="confirm_text" required autocomplete="off"></label><label>Confirm your password<input type="password" name="password" required autocomplete="current-password"></label><button class="danger">Delete my account and data</button></form></section><?php layout_footer(); exit;
 }
 if ($page === 'budgets') {
     $q=db()->prepare("SELECT id,name FROM categories WHERE type='expense' AND (user_id IS NULL OR user_id=?) ORDER BY name"); $q->execute([$uid]); $cats=$q->fetchAll();
@@ -307,7 +307,7 @@ if ($page === 'ai') {
         <div id="chat" class="chat"></div>
         <form id="ask"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><label>Your question<textarea
                     name="question" required
-                    placeholder="Where did I spend the most this month?"></textarea></label><label><input type="checkbox" name="ai_consent" value="1" required style="display:inline;width:auto"> I understand the summary and question will be sent to the configured AI provider.</label><button>Ask assistant</button>
+                    placeholder="Where did I spend the most this month?"></textarea></label><label><input type="checkbox" name="ai_consent" value="1" required> I understand the summary and question will be sent to the configured AI provider.</label><button>Ask assistant</button>
         </form>
         <p class="muted">AI output may be inaccurate and is informational, not financial advice.</p>
     </section>
@@ -319,7 +319,7 @@ if ($page === 'report') {
     <section class="panel">
         <p>Generate an AI-written report based on calculated totals from your transactions. If you continue, those totals will be sent to the configured AI provider.</p>
         <form id="reportForm"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><label>Report month<input
-                    type="month" name="month" value="<?= date('Y-m') ?>"></label><label><input type="checkbox" name="ai_consent" value="1" required style="display:inline;width:auto"> I understand these totals will be sent to the configured AI provider.</label><button>Generate report</button></form>
+                    type="month" name="month" value="<?= date('Y-m') ?>"></label><label><input type="checkbox" name="ai_consent" value="1" required> I understand these totals will be sent to the configured AI provider.</label><button>Generate report</button></form>
         <article id="report" class="report"></article>
         <p class="muted">AI report is informational. Verify all figures against your transaction records.</p>
     </section>
@@ -346,9 +346,12 @@ layout_header('Dashboard'); ?>
         <?php endforeach; endif; ?>
 </section>
 <section class="panel">
-    <h2>Recent activity</h2><?php foreach ($recent as $r): ?>
-        <p><?= e($r['transaction_date']) ?> · <?= e($r['transaction_type']) ?> · <?= e($r['description']) ?> ·
-            <?= money((float) $r['amount']) ?>
-        </p><?php endforeach; ?>
+    <h2>Recent activity</h2><?php if (!$recent): ?>
+        <p>No transactions recorded yet.</p><?php else: foreach ($recent as $r): ?>
+        <div class="barrow">
+            <span><?= e($r['transaction_date']) ?> · <?= e($r['transaction_type']) ?><?= !empty($r['description']) ? ' · ' . e($r['description']) : '' ?></span>
+            <b><?= money((float) $r['amount']) ?></b>
+        </div>
+    <?php endforeach; endif; ?>
 </section>
 <?php layout_footer(); ?>

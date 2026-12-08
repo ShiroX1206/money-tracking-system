@@ -79,14 +79,18 @@ function ai_response(string $instructions, string $input): string {
 }
 function layout_header(string $title): void {
     $u=current_user();
+    $page=$_GET['page'] ?? 'dashboard';
+    if (!is_string($page)) $page='dashboard';
+    $nav=['dashboard'=>'Dashboard','transactions'=>'Transactions','import'=>'Import/Export','budgets'=>'Budgets','savings'=>'Savings','integration'=>'Integration','privacy'=>'Privacy','ai'=>'AI Assistant','report'=>'AI Report'];
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: DENY');
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
     ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?=e($title)?> · <?=APP_NAME?></title><link rel="stylesheet" href="assets/style.css"></head><body>
-    <header class="top"><a class="brand" href="index.php">₱ MTS</a><?php if($u): ?><nav>
-    <a href="index.php">Dashboard</a><a href="index.php?page=transactions">Transactions</a><a href="index.php?page=import">Import/Export</a><a href="index.php?page=budgets">Budgets</a><a href="index.php?page=savings">Savings</a><a href="index.php?page=integration">Integration</a><a href="index.php?page=privacy">Privacy</a><a href="index.php?page=ai">AI Assistant</a><a href="index.php?page=report">AI Report</a><a href="index.php?page=logout">Logout</a>
+    <meta name="theme-color" content="#0a2d26">
+    <title><?=e($title)?> · <?=APP_NAME?></title><link rel="stylesheet" href="assets/style.css"></head><body class="page-<?=e($page)?>">
+    <header class="top"><a class="brand" href="index.php"><span class="brand-mark" aria-hidden="true">₱</span><span>MTS</span></a><?php if($u): ?><nav aria-label="Main navigation">
+    <?php foreach($nav as $key=>$label): ?><a href="index.php<?= $key==='dashboard' ? '' : '?page='.e($key) ?>"<?= $page===$key ? ' aria-current="page"' : '' ?>><?= e($label) ?></a><?php endforeach; ?><a class="logout" href="index.php?page=logout">Logout</a>
     </nav><?php endif; ?></header><main class="wrap"><h1><?=e($title)?></h1><?php
 }
 function layout_footer(): void { ?></main><footer>Money Tracking System · Educational project</footer></body></html><?php }
