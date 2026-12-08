@@ -1,8 +1,8 @@
 # Bug Fix Report / Handoff
 
-> Status: **all planned fixes are applied and linted.** Remaining items are listed as deferred at the bottom.
+> Status: **all planned fixes are applied and linted, and the AI path is verified end-to-end.** Remaining items are listed as deferred at the bottom.
 > Date: 2026-12-08
-> Working tree: uncommitted changes on `main` (the earlier UI refresh is also still uncommitted).
+> Working tree: uncommitted changes on `main` (the earlier UI refresh is also still uncommitted). `.env` is local and gitignored.
 
 ## Verification performed
 
@@ -39,15 +39,23 @@
   - Non-finite amount, 256-character description, array amount, and array description → 422.
   - Invalid `limit`, `type`, and `from` → 422.
   - No 500 responses were produced by the smoke test.
+- AI configuration checks (Apache + PHP 8.2 CLI):
+  - `.env` is loaded by `src/config.php`; real server environment variables take precedence.
+  - `GET http://localhost/money/.env` → **403** after `.htaccess` hardening (it returned **200** before the fix).
+  - `GET http://localhost/money/.git/config` → **403**.
+  - Real AI call succeeded through Apache using Google AI Studio `gemini-3.5-flash-lite` over its OpenAI-compatible `/chat/completions` endpoint.
+  - AI Assistant returned `{"ok":true,...}`; AI Report returned `{"ok":true,...}` with the calculated summary.
+  - The temporary test account was deleted afterwards.
 - Not exercised in this environment:
-  - Docker image build / Apache `.htaccess` behaviour (the smoke test used `php -S`, not Apache).
-  - Kubernetes deployment, ingress TLS, and the `MTS_TRUST_PROXY` header path.
-  - Real OpenAI API calls (no key was configured).
+  - Docker image build / Kubernetes deployment (the app was verified under XAMPP Apache).
+  - Ingress TLS and the `MTS_TRUST_PROXY` header path.
+  - FreeLLMAPI routing/failover (the direct Google endpoint was used instead).
 
 ## Files changed
 
 ```
 .env.example
+.htaccess
 Dockerfile
 README.md
 api.php
@@ -189,9 +197,36 @@ BUGFIX_REPORT.md (this file)
 26. **README claimed a monthly chart**
     - `README.md` → replaced “monthly chart” with “recent activity”.
 
+### AI configuration follow-up
+
+27. **`.env` was documented but never read outside Docker**
+    - `src/config.php` → loads the optional gitignored `.env` from the project root before session/DB setup.
+    - Real server environment variables win over `.env`; quoted values and comments are handled.
+    - `README.md`, `docs/ai-integration.md`, and `.env.example` now document this.
+    - The setup message now says: `AI is not configured. Set OPENAI_API_KEY in .env or the PHP server environment.`
+
+28. **AI endpoint was hardcoded to OpenAI's Responses API**
+    - `src/helpers.php` → added `OPENAI_BASE_URL` (default `https://api.openai.com/v1`) and `OPENAI_API_STYLE` (`responses` or `chat`).
+    - `chat` posts to `/chat/completions` and parses `choices[0].message.content`; `responses` keeps the existing `/responses` parser.
+    - This allows Google AI Studio, FreeLLMAPI, and other OpenAI-compatible gateways.
+    - `docker-compose.yml` passes `OPENAI_BASE_URL` through.
+
+29. **`.env` and `.git` were publicly downloadable**
+    - `.htaccess` → denies dotfiles (including `.env`) and `.git` paths.
+    - Verified with Apache: both return **403** while app pages still return **200**.
+
+### Live AI configuration used for verification
+
+- Provider: Google AI Studio (Gemini), OpenAI-compatible endpoint.
+- `OPENAI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`
+- `OPENAI_API_STYLE=chat`
+- `OPENAI_MODEL=gemini-3.5-flash-lite` (`gemini-2.5-flash` returned 404 on this endpoint; `gemini-3.5-flash-lite` and `gemini-3.1-flash-lite` responded).
+- The key is stored only in the gitignored `.env`; it is not in Git or this report.
+- Alternative: add the Google key inside the FreeLLMAPI desktop app, then set `OPENAI_API_KEY` to its `freellmapi-...` unified key, `OPENAI_BASE_URL=http://127.0.0.1:31415/v1`, `OPENAI_MODEL=auto`, and remove `OPENAI_API_STYLE` (or set `responses`).
+
 ## Where I stopped
 
-All 26 fixes listed above are applied and the PHP/JS/JSON/smoke checks pass. This includes one extra fix found during the pass: serializing worker event order to prevent create/delete races. **No edit is currently half-finished.** The next work is optional/deferred hardening below.
+All 29 fixes listed above are applied and the PHP/JS/JSON/smoke checks pass. This includes the AI configuration work: `.env` loading, configurable base URL/style, dotfile hardening, and a successful live AI Assistant/Report test through Apache. **No edit is currently half-finished.** The next work is optional/deferred hardening below.
 
 ## Remaining / deferred items
 

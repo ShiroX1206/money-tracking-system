@@ -10,14 +10,12 @@
 2. Start Apache and MySQL in XAMPP.
 3. Open phpMyAdmin and import `database/mts.sql` (for a database you already have, import `database/upgrade_topics_1_7.sql` instead).
 4. Set `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASS` in the PHP server environment, or adjust local defaults in `src/config.php`.
-5. Set the OpenAI key on the server (optional):
-   - Windows PowerShell for current terminal: `$env:OPENAI_API_KEY="your_key"`
-   - Or set it in Apache's environment configuration. Never place the key in JavaScript or commit it to Git.
+5. Enable AI features (optional): create a `.env` file in the project root with `OPENAI_API_KEY=your_key` (optionally `OPENAI_MODEL=your_model`). PHP reads `.env` automatically for XAMPP and `php -S`; `.env` is gitignored, so never commit it. The key can also be exported in the server environment (`$env:OPENAI_API_KEY="your_key"` for `php -S` or Apache's environment). Never place the key in JavaScript.
 6. Open `http://localhost/money-tracking-system/`.
 7. Register an account. The first registered account is a regular user; promote an administrator manually in phpMyAdmin by setting `users.role='admin'`.
 
 ## AI features
-The AI Assistant and Generative Report use the OpenAI Responses API from PHP server-side. Set `OPENAI_API_KEY` and `OPENAI_MODEL` (the code default is `gpt-4o-mini`; set it to a model available to your account). If no key is configured, the app displays a clear setup message; all non-AI financial functions still work.
+The AI Assistant and Generative Report use the OpenAI Responses API from PHP server-side. Set `OPENAI_API_KEY` and `OPENAI_MODEL` in `.env` or the server environment (the code default is `gpt-4o-mini`; set it to a model available to your account). To use an OpenAI-compatible router instead of OpenAI, set `OPENAI_BASE_URL` (for example `http://localhost:3001/v1` for FreeLLMAPI) and a model such as `auto`. For providers that expose only `/chat/completions` (for example Google AI Studio at `https://generativelanguage.googleapis.com/v1beta/openai`), also set `OPENAI_API_STYLE=chat`. If no key is configured, the app displays a clear setup message; all non-AI financial functions still work.
 AI receives only a summarized set of the signed-in user's own financial records. Do not submit bank credentials, card numbers, or other secrets. AI output is informational, may be inaccurate, and is not financial advice.
 
 ## Included

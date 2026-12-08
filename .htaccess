@@ -1,5 +1,16 @@
 Options -Indexes
+# Never serve dotfiles such as .env or repository metadata.
+<FilesMatch "^\.">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
 RewriteEngine On
+RewriteRule "(^|/)\.git(/|$)" - [F]
 RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"

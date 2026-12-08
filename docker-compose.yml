@@ -10,6 +10,7 @@ services:
       MTS_TRUST_PROXY: ${MTS_TRUST_PROXY:-0}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
     depends_on:
       db: { condition: service_healthy }
   db:

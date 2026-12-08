@@ -236,7 +236,7 @@ if ($page === 'ai' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) {
         error_log('MTS assistant request failed: ' . $e->getMessage());
         http_response_code(400);
-        $safe = in_array($e->getMessage(), ['Please review and accept the AI data notice before sending.', 'Please enter a question.', 'Please shorten your question to 4,000 characters or fewer.', 'AI is not configured. Set OPENAI_API_KEY on the PHP server.'], true) ? $e->getMessage() : 'The assistant could not complete this request.';
+        $safe = in_array($e->getMessage(), ['Please review and accept the AI data notice before sending.', 'Please enter a question.', 'Please shorten your question to 4,000 characters or fewer.', 'AI is not configured. Set OPENAI_API_KEY in .env or the PHP server environment.'], true) ? $e->getMessage() : 'The assistant could not complete this request.';
         echo json_encode(['ok' => false, 'error' => $safe]);
     }
     exit;
@@ -254,7 +254,7 @@ if ($page === 'report' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) {
         error_log('MTS report request failed: ' . $e->getMessage());
         http_response_code(400);
-        $safe = in_array($e->getMessage(), ['Please review and accept the AI data notice before sending.', 'AI is not configured. Set OPENAI_API_KEY on the PHP server.'], true) ? $e->getMessage() : 'The report could not be generated.';
+        $safe = in_array($e->getMessage(), ['Please review and accept the AI data notice before sending.', 'AI is not configured. Set OPENAI_API_KEY in .env or the PHP server environment.'], true) ? $e->getMessage() : 'The report could not be generated.';
         echo json_encode(['ok' => false, 'error' => $safe]);
     }
     exit;

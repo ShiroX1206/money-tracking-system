@@ -60,11 +60,24 @@ function api_identity(): ?array {
 }
 function ai_response(string $instructions, string $input): string {
     $key=getenv('OPENAI_API_KEY');
-    if (!$key) throw new RuntimeException('AI is not configured. Set OPENAI_API_KEY on the PHP server.');
+    if (!$key) throw new RuntimeException('AI is not configured. Set OPENAI_API_KEY in .env or the PHP server environment.');
     $model=getenv('OPENAI_MODEL') ?: 'gpt-4o-mini';
-    $payload=json_encode(['model'=>$model,'instructions'=>$instructions,'input'=>$input], JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);
+    $base=rtrim(getenv('OPENAI_BASE_URL') ?: 'https://api.openai.com/v1','/');
+    if (!preg_match('#^https?://#i',$base)) throw new RuntimeException('AI is not configured. OPENAI_BASE_URL must be an http(s) URL.');
+    $style=strtolower(getenv('OPENAI_API_STYLE') ?: 'responses');
+    if (!in_array($style,['responses','chat'],true)) throw new RuntimeException('AI is not configured. OPENAI_API_STYLE must be responses or chat.');
+    if ($style==='chat') {
+        $payload=json_encode(['model'=>$model,'messages'=>[
+            ['role'=>'system','content'=>$instructions],
+            ['role'=>'user','content'=>$input],
+        ]], JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);
+        $url=$base.'/chat/completions';
+    } else {
+        $payload=json_encode(['model'=>$model,'instructions'=>$instructions,'input'=>$input], JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);
+        $url=$base.'/responses';
+    }
     if ($payload===false) throw new RuntimeException('The AI request could not be encoded.');
-    $ch=curl_init('https://api.openai.com/v1/responses');
+    $ch=curl_init($url);
     curl_setopt_array($ch,[
         CURLOPT_POST=>true, CURLOPT_RETURNTRANSFER=>true, CURLOPT_TIMEOUT=>45,
         CURLOPT_HTTPHEADER=>['Content-Type: application/json','Authorization: Bearer '.$key],
@@ -75,9 +88,15 @@ function ai_response(string $instructions, string $input): string {
     $data=json_decode($raw,true);
     if ($status>=400) { error_log('MTS AI service returned HTTP '.$status); throw new RuntimeException('The AI service could not complete this request. Check the server AI configuration.'); }
     $text='';
-    foreach(($data['output'] ?? []) as $item) {
-        if (($item['type'] ?? '')==='message') foreach(($item['content'] ?? []) as $part)
-            if (($part['type'] ?? '')==='output_text') $text.=$part['text'];
+    if ($style==='chat') {
+        $content=$data['choices'][0]['message']['content'] ?? '';
+        if (is_string($content)) $text=$content;
+        elseif (is_array($content)) foreach($content as $part) if (is_string($part['text'] ?? null)) $text.=$part['text'];
+    } else {
+        foreach(($data['output'] ?? []) as $item) {
+            if (($item['type'] ?? '')==='message') foreach(($item['content'] ?? []) as $part)
+                if (($part['type'] ?? '')==='output_text') $text.=$part['text'];
+        }
     }
     return trim($text) ?: 'The AI service returned no text.';
 }

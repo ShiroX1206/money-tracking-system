@@ -1,5 +1,30 @@
 <?php
 declare(strict_types=1);
+
+// Load an optional local .env file (gitignored) so XAMPP and `php -S` setups can
+// be configured without changing Apache. Real server environment variables win.
+(function (): void {
+    $path = dirname(__DIR__) . DIRECTORY_SEPARATOR . '.env';
+    if (!is_readable($path)) return;
+    $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    if ($lines === false) return;
+    foreach ($lines as $line) {
+        $line = ltrim($line, "\xEF\xBB\xBF \t");
+        if ($line === '' || $line[0] === '#' || strpos($line, '=') === false) continue;
+        [$name, $value] = explode('=', $line, 2);
+        $name = trim($name);
+        if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name)) continue;
+        $current = getenv($name);
+        if ($current !== false && $current !== '') continue;
+        $value = trim($value);
+        $length = strlen($value);
+        if ($length >= 2 && (($value[0] === '"' && $value[$length - 1] === '"') || ($value[0] === "'" && $value[$length - 1] === "'"))) {
+            $value = substr($value, 1, -1);
+        }
+        putenv($name . '=' . $value);
+    }
+})();
+
 ini_set('session.use_strict_mode', '1');
 ini_set('session.cookie_httponly', '1');
 ini_set('session.cookie_samesite', 'Lax');
