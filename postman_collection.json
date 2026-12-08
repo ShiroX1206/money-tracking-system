@@ -1,0 +1,20 @@
+{
+  "info": {
+    "name": "Money Tracking System API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost/money/api/v1" },
+    { "key": "token", "value": "paste-token-from-Integration-page" },
+    { "key": "transactionId", "value": "1" },
+    { "key": "categoryId", "value": "1" }
+  ],
+  "item": [
+    { "name": "List categories", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}?resource=categories" } },
+    { "name": "List transactions (paged)", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}?resource=transactions&limit=25&offset=0" } },
+    { "name": "Create transaction", "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"type\": \"expense\",\n  \"amount\": 125.50,\n  \"date\": \"2026-12-08\",\n  \"category_id\": {{categoryId}},\n  \"description\": \"Example\"\n}" }, "url": "{{baseUrl}}" } },
+    { "name": "Get transaction", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}?resource=transactions&id={{transactionId}}" } },
+    { "name": "Update transaction (PATCH)", "request": { "method": "PATCH", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }, { "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"description\": \"Updated example\"\n}" }, "url": "{{baseUrl}}?id={{transactionId}}" } },
+    { "name": "Delete transaction", "request": { "method": "DELETE", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}?id={{transactionId}}" } }
+  ]
+}

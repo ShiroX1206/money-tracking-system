@@ -1,19 +1,38 @@
 <?php
-// Run from CLI (or schedule via cron/Task Scheduler). This is a local durable queue demo.
+// CLI event subscriber. Use --loop for a continuously running worker.
 require_once __DIR__.'/helpers.php';
 if (PHP_SAPI!=='cli') { http_response_code(404); exit; }
-$q=db()->query("SELECT id,event_type,payload FROM integration_events WHERE status='pending' ORDER BY id LIMIT 50");
-foreach($q as $event) {
-    $lock=db()->prepare("UPDATE integration_events SET status='failed',attempts=attempts+1 WHERE id=? AND status='pending'"); $lock->execute([$event['id']]);
-    if (!$lock->rowCount()) continue;
-    try {
-        $payload=json_decode($event['payload'],true,512,JSON_THROW_ON_ERROR);
-        // Subscriber placeholder: route event_type to analytics, audit, or external broker adapter here.
-        if (!in_array($event['event_type'],['transaction.created'],true)) throw new RuntimeException('No subscriber for event type.');
-        fwrite(STDOUT, json_encode(['event'=>$event['event_type'],'payload'=>$payload],JSON_UNESCAPED_UNICODE).PHP_EOL);
-        $done=db()->prepare("UPDATE integration_events SET status='processed',processed_at=NOW() WHERE id=?"); $done->execute([$event['id']]);
-    } catch(Throwable $e) {
-        $retry=db()->prepare("UPDATE integration_events SET status=IF(attempts<3,'pending','failed') WHERE id=?"); $retry->execute([$event['id']]);
-        fwrite(STDERR,'Event '.$event['id'].' failed: '.$e->getMessage().PHP_EOL);
+
+function process_events(): int {
+    $processed=0;
+    for ($i=0;$i<50;$i++) {
+        $db=db(); $eventId=null; $db->beginTransaction();
+        try {
+            $event=$db->query("SELECT id,user_id,event_type,payload FROM integration_events WHERE status='pending' AND attempts<3 ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED")->fetch();
+            if (!$event) { $db->commit(); break; }
+            $eventId=(int)$event['id']; $payload=json_decode($event['payload'],true,512,JSON_THROW_ON_ERROR);
+            if ($event['event_type']==='transaction.created' || $event['event_type']==='transaction.updated') {
+                foreach(['transaction_id','type','amount','date'] as $key) if (!array_key_exists($key,$payload)) throw new RuntimeException('Event payload is incomplete.');
+                if (!in_array($payload['type'],['income','expense'],true) || !is_numeric($payload['amount']) || !valid_iso_date((string)$payload['date'])) throw new RuntimeException('Event payload is invalid.');
+                $q=$db->prepare('DELETE FROM integration_metrics WHERE transaction_id=? AND user_id=?'); $q->execute([(int)$payload['transaction_id'],(int)$event['user_id']]);
+                $q=$db->prepare('INSERT INTO integration_metrics(event_id,transaction_id,user_id,transaction_type,amount,transaction_date) VALUES(?,?,?,?,?,?)');
+                $q->execute([$eventId,(int)$payload['transaction_id'],(int)$event['user_id'],$payload['type'],(float)$payload['amount'],$payload['date']]);
+            } elseif ($event['event_type']==='transaction.deleted') {
+                if (empty($payload['transaction_id'])) throw new RuntimeException('Event payload is incomplete.');
+                $q=$db->prepare('DELETE FROM integration_metrics WHERE transaction_id=? AND user_id=?'); $q->execute([(int)$payload['transaction_id'],(int)$event['user_id']]);
+            } else throw new RuntimeException('No subscriber handles this event type.');
+            $q=$db->prepare("UPDATE integration_events SET status='processed',attempts=attempts+1,processed_at=NOW() WHERE id=?"); $q->execute([$eventId]);
+            $db->commit(); $processed++; fwrite(STDOUT,'Processed event '.$eventId.PHP_EOL);
+        } catch(Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            if ($eventId!==null) {
+                $q=$db->prepare("UPDATE integration_events SET attempts=attempts+1,status=IF(attempts+1>=3,'failed','pending') WHERE id=? AND status='pending'"); $q->execute([$eventId]);
+            }
+            fwrite(STDERR,'Event processing failed; retry will be attempted when eligible.'.PHP_EOL);
+        }
     }
+    return $processed;
 }
+
+$loop=in_array('--loop',$argv,true);
+do { $n=process_events(); if (!$loop) break; if ($n===0) sleep(2); } while (true);

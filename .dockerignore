@@ -1,0 +1,6 @@
+.git
+.env
+storage/
+*.log
+README.md
+ARCHITECTURE.md

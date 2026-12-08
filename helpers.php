@@ -1,6 +1,12 @@
 <?php
 require_once __DIR__.'/config.php';
 
+function valid_iso_date(string $value): bool {
+    $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+    $errors=DateTimeImmutable::getLastErrors();
+    return $date !== false && $date->format('Y-m-d') === $value && ($errors===false || ($errors['warning_count']===0 && $errors['error_count']===0));
+}
+
 function user_summary(int $uid, ?string $month=null): array {
     $month = $month ?: date('Y-m');
     $start = $month.'-01';
@@ -24,13 +30,30 @@ function publish_event(int $uid, string $type, array $payload): void {
     $q->execute([$uid, $type, json_encode($payload, JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
 }
 
-function api_user(): ?int {
+function audit_log(?int $uid, string $action): void {
+    $q=db()->prepare('INSERT INTO audit_logs(user_id,action) VALUES(?,?)');
+    $q->execute([$uid,$action]);
+}
+
+function save_transaction(int $uid, int $categoryId, string $type, float $amount, string $date, string $description=''): int {
+    if (!in_array($type,['income','expense'],true) || $amount<=0 || !is_finite($amount) || !valid_iso_date($date)) throw new InvalidArgumentException('Transaction values are invalid.');
+    $q=db()->prepare('SELECT id FROM categories WHERE id=? AND (user_id=? OR user_id IS NULL) AND type=?');
+    $q->execute([$categoryId,$uid,$type]);
+    if (!$q->fetchColumn()) throw new InvalidArgumentException('Category is unavailable for this transaction.');
+    $q=db()->prepare('INSERT INTO transactions(user_id,category_id,transaction_type,amount,description,transaction_date) VALUES(?,?,?,?,?,?)');
+    $q->execute([$uid,$categoryId,$type,$amount,substr($description,0,255),$date]);
+    $id=(int)db()->lastInsertId();
+    publish_event($uid,'transaction.created',['transaction_id'=>$id,'type'=>$type,'amount'=>$amount,'date'=>$date]);
+    return $id;
+}
+
+function api_identity(): ?array {
     $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
     if (!preg_match('/^Bearer ([A-Za-z0-9_-]{40,})$/', $header, $m)) return null;
-    $q = db()->prepare('SELECT user_id FROM api_tokens WHERE token_hash=? AND revoked_at IS NULL');
+    $q = db()->prepare('SELECT t.user_id,COALESCE(p.scope,\'read_write\') scope,p.expires_at FROM api_tokens t LEFT JOIN api_token_policies p ON p.token_id=t.id WHERE t.token_hash=? AND t.revoked_at IS NULL AND (p.expires_at IS NULL OR p.expires_at>NOW())');
     $q->execute([hash('sha256', $m[1])]);
-    $id = $q->fetchColumn();
-    return $id === false ? null : (int)$id;
+    $identity=$q->fetch();
+    return $identity ?: null;
 }
 function ai_response(string $instructions, string $input): string {
     $key=getenv('OPENAI_API_KEY');
@@ -44,9 +67,9 @@ function ai_response(string $instructions, string $input): string {
         CURLOPT_POSTFIELDS=>$payload
     ]);
     $raw=curl_exec($ch); $err=curl_error($ch); $status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE); curl_close($ch);
-    if ($raw===false) throw new RuntimeException('AI request failed: '.$err);
+    if ($raw===false) { error_log('MTS AI transport error: '.$err); throw new RuntimeException('The AI service is temporarily unavailable.'); }
     $data=json_decode($raw,true);
-    if ($status>=400) throw new RuntimeException($data['error']['message'] ?? 'AI service returned HTTP '.$status);
+    if ($status>=400) { error_log('MTS AI service returned HTTP '.$status); throw new RuntimeException('The AI service could not complete this request. Check the server AI configuration.'); }
     $text='';
     foreach(($data['output'] ?? []) as $item) {
         if (($item['type'] ?? '')==='message') foreach(($item['content'] ?? []) as $part)
@@ -56,10 +79,14 @@ function ai_response(string $instructions, string $input): string {
 }
 function layout_header(string $title): void {
     $u=current_user();
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: DENY');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
     ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?=e($title)?> · <?=APP_NAME?></title><link rel="stylesheet" href="style.css"></head><body>
     <header class="top"><a class="brand" href="index.php">₱ MTS</a><?php if($u): ?><nav>
-    <a href="index.php">Dashboard</a><a href="index.php?page=transactions">Transactions</a><a href="index.php?page=import">Import/Export</a><a href="index.php?page=budgets">Budgets</a><a href="index.php?page=savings">Savings</a><a href="index.php?page=integration">Integration</a><a href="index.php?page=ai">AI Assistant</a><a href="index.php?page=report">AI Report</a><a href="index.php?page=logout">Logout</a>
+    <a href="index.php">Dashboard</a><a href="index.php?page=transactions">Transactions</a><a href="index.php?page=import">Import/Export</a><a href="index.php?page=budgets">Budgets</a><a href="index.php?page=savings">Savings</a><a href="index.php?page=integration">Integration</a><a href="index.php?page=privacy">Privacy</a><a href="index.php?page=ai">AI Assistant</a><a href="index.php?page=report">AI Report</a><a href="index.php?page=logout">Logout</a>
     </nav><?php endif; ?></header><main class="wrap"><h1><?=e($title)?></h1><?php
 }
 function layout_footer(): void { ?></main><footer>Money Tracking System · Educational project</footer></body></html><?php }

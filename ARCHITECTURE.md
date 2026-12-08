@@ -8,15 +8,22 @@ The current application is a small, modular monolith: a PHP web application serv
 
 1. **System integration and enterprise architecture:** this document describes system boundaries, data ownership, external services, integration benefits and tradeoffs. TOGAF and Zachman are architecture methods for planning and documenting an organization; this small app does not claim to implement either framework.
 2. **Architecture styles and integration patterns:** documents a modular monolith, client/server split, synchronous REST request/response, and asynchronous outbox publish/subscribe. This is intentionally not deployed as SOA or microservices.
-3. **API and web services:** `api.php` offers authenticated GET/POST transaction endpoints; `openapi.yaml` documents request and response contracts. Payloads use JSON and standard HTTP methods. SOAP and Postman collections are not included.
-4. **Middleware and messaging:** new writes generate durable outbox records; `worker.php` acts as a CLI subscriber and demonstrates event handling. This educational queue runs in MySQL, not RabbitMQ/Kafka or an ESB. A broker adapter is the next step for a multi-service deployment.
+3. **API and web services:** `/api/v1/` offers user-scoped transaction CRUD, paging, date/type filters, category/budget/savings/summary reads; `openapi.yaml` and the Postman collection document sample calls. Payloads use JSON. SOAP/XML/WSDL are not implemented.
+4. **Middleware and messaging:** writes generate durable outbox records; `worker.php` consumes transaction create/update/delete events and maintains an idempotent metrics projection. It retries up to three times and can run continuously. This educational queue runs in MySQL, not RabbitMQ/Kafka or an ESB; there is one local subscriber rather than broker-based fan-out.
 5. **Cloud and containers:** `Dockerfile` and `docker-compose.yml` run the PHP and MySQL services in containers; `k8s/deployment.yaml` is a starting Deployment and Service manifest. Kubernetes needs an externally provisioned MySQL service and Kubernetes Secret. No public cloud account or deployment is configured.
-6. **Security and privacy:** password hashes, sessions, CSRF checks, prepared statements, token hashing/revocation and per-user query scoping are present. The API uses bearer tokens rather than OAuth 2.0/JWT. Deploy behind HTTPS/TLS, use strong secrets, rotate keys, set cookie security flags, rate-limit sign-in/API traffic, and publish a privacy notice before real use. Data-at-rest encryption depends on the database/storage environment.
-7. **Database and enterprise integration:** MySQL connectivity and relational schema are provided; `index.php?page=import` supports transactional CSV ETL import and `transactions.csv.php` exports only the signed-in user's rows. The event table provides a synchronization starting point. Replication and legacy-system connectors require environment-specific infrastructure and are not configured here.
+6. **Security and privacy:** password hashes, sessions, CSRF checks, prepared statements, scoped expiring bearer tokens, user-scoped queries, consent before AI requests, audit entries, personal-data export and account removal are present. The API uses opaque tokens rather than OAuth 2.0/JWT. Rate limits, HTTPS enforcement, encryption at rest, formal privacy review and centralized sessions remain deployment work.
+7. **Database and enterprise integration:** MySQL connectivity and relational schema are provided; `index.php?page=import` supports limited transactional CSV ETL with basic date/category normalization, file history and identical-file detection. `transactions.csv.php` exports only the signed-in user's rows and guards spreadsheet formula text. The event projection is a synchronization example. Replication and legacy-system connectors are not configured.
 
 ## ISO/IEC 25010 review checklist
 
 Use these quality characteristics to evaluate a release: functional suitability (correct totals and ownership), performance efficiency (query plans and pagination), compatibility (API contract and import/export format), usability (clear validation and errors), reliability (backup/restore and outbox retries), security (access control, secrets, HTTPS, logging), maintainability (separated helpers and documented interfaces), and portability (container build and deployment configuration). Record evidence and defects for each before calling the system production-ready.
+
+## Cloud model and deployment choices
+
+- **IaaS:** run the containers or virtual machines on managed compute; the operator maintains the OS, PHP runtime, database backups and network controls.
+- **PaaS:** host the web container on a managed application platform and use a managed MySQL service; configure environment secrets, health checks, TLS and backups through that provider.
+- **SaaS:** the current MTS is not a hosted multi-tenant SaaS product. Making it one requires tenant isolation, operations, support, privacy processes, monitoring and a managed release process.
+- **Deployment strategy:** the included Compose setup is for local development. A small pilot can use a single-region managed app plus managed database; use rolling releases only after schema changes are backward-compatible and backups are verified. Kubernetes is a starter manifest, not a configured cloud deployment.
 
 ## Database migration
 

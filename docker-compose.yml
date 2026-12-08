@@ -6,7 +6,7 @@ services:
       DB_HOST: db
       DB_NAME: money_tracking_system
       DB_USER: mts
-      DB_PASS: ${DB_PASS:-local_dev_only}
+      DB_PASS: ${DB_PASS:?Set DB_PASS in .env}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     depends_on:
       db: { condition: service_healthy }
@@ -15,13 +15,24 @@ services:
     environment:
       MYSQL_DATABASE: money_tracking_system
       MYSQL_USER: mts
-      MYSQL_PASSWORD: ${DB_PASS:-local_dev_only}
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-local_root_only}
+      MYSQL_PASSWORD: ${DB_PASS:?Set DB_PASS in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
     volumes: ["mysql_data:/var/lib/mysql", "./mts.sql:/docker-entrypoint-initdb.d/01-mts.sql:ro"]
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 5s
       timeout: 3s
       retries: 20
+  worker:
+    build: .
+    command: ["php", "worker.php", "--loop"]
+    environment:
+      DB_HOST: db
+      DB_NAME: money_tracking_system
+      DB_USER: mts
+      DB_PASS: ${DB_PASS:?Set DB_PASS in .env}
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
 volumes:
   mysql_data:
