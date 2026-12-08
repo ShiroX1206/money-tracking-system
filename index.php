@@ -57,10 +57,53 @@ require_login();
 $uid = current_user()['id'];
 if ($page === 'transactions' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $type = $_POST['type'] === 'income' ? 'income' : 'expense';
-    $q = db()->prepare("INSERT INTO transactions(user_id,category_id,transaction_type,amount,description,transaction_date) VALUES(?,?,?,?,?,?)");
-    $q->execute([$uid, (int) $_POST['category_id'], $type, (float) $_POST['amount'], trim($_POST['description'] ?? ''), $_POST['date']]);
+    $db=db(); $db->beginTransaction();
+    try {
+        $q = $db->prepare("INSERT INTO transactions(user_id,category_id,transaction_type,amount,description,transaction_date) VALUES(?,?,?,?,?,?)");
+        $q->execute([$uid, (int) $_POST['category_id'], $type, (float) $_POST['amount'], trim($_POST['description'] ?? ''), $_POST['date']]);
+        publish_event($uid, 'transaction.created', ['type'=>$type,'amount'=>(float)$_POST['amount'],'date'=>$_POST['date']]);
+        $db->commit();
+    } catch(Throwable $e) { $db->rollBack(); throw $e; }
     header('Location: index.php?page=transactions');
     exit;
+}
+if ($page === 'integration' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+    if ($action === 'create_token') {
+        $plain = 'mts_'.bin2hex(random_bytes(32));
+        $label = trim($_POST['label'] ?? 'Integration token');
+        $q = db()->prepare('INSERT INTO api_tokens(user_id,token_hash,label) VALUES(?,?,?)');
+        $q->execute([$uid,hash('sha256',$plain),$label ?: 'Integration token']);
+        $_SESSION['new_api_token'] = $plain;
+    } elseif ($action === 'revoke_token') {
+        $q = db()->prepare('UPDATE api_tokens SET revoked_at=NOW() WHERE id=? AND user_id=? AND revoked_at IS NULL');
+        $q->execute([(int)($_POST['token_id'] ?? 0),$uid]);
+    }
+    header('Location: index.php?page=integration'); exit;
+}
+if ($page === 'import' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!isset($_FILES['csv']) || $_FILES['csv']['error'] !== UPLOAD_ERR_OK) $error='Choose a readable CSV file.';
+    else {
+        $fh=fopen($_FILES['csv']['tmp_name'],'r'); $head=$fh ? fgetcsv($fh) : false;
+        $expected=['date','type','category','amount','description'];
+        if ($head !== $expected) $error='CSV columns must be: date,type,category,amount,description.';
+        else {
+            $db=db(); $db->beginTransaction(); $count=0;
+            try {
+                while (($row=fgetcsv($fh)) !== false) {
+                    if (count($row)!==5 || !in_array($row[1],['income','expense'],true) || !is_numeric($row[3]) || (float)$row[3]<=0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/',$row[0])) throw new RuntimeException('A row has an invalid date, type, or amount.');
+                    $q=$db->prepare('SELECT id FROM categories WHERE name=? AND type=? AND (user_id=? OR user_id IS NULL) ORDER BY user_id DESC LIMIT 1');
+                    $q->execute([$row[2],$row[1],$uid]); $cat=$q->fetchColumn();
+                    if (!$cat) throw new RuntimeException('Unknown category: '.$row[2]);
+                    $q=$db->prepare('INSERT INTO transactions(user_id,category_id,transaction_type,amount,description,transaction_date) VALUES(?,?,?,?,?,?)');
+                    $q->execute([$uid,(int)$cat,$row[1],(float)$row[3],substr($row[4],0,255),$row[0]]);
+                    publish_event($uid,'transaction.created',['type'=>$row[1],'amount'=>(float)$row[3],'date'=>$row[0]]); $count++;
+                }
+                $db->commit(); $notice="Imported $count transactions.";
+            } catch(Throwable $e) { $db->rollBack(); $error='Import stopped; no rows were saved. '.$e->getMessage(); }
+            if ($fh) fclose($fh);
+        }
+    }
 }
 if ($page === 'budgets' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $q = db()->prepare("INSERT INTO budgets(user_id,category_id,month,year,amount) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE amount=VALUES(amount)");
@@ -148,6 +191,18 @@ if ($page === 'transactions') {
     </section>
     <?php layout_footer();
     exit;
+}
+if ($page === 'integration') {
+    $q=db()->prepare('SELECT id,label,created_at,revoked_at FROM api_tokens WHERE user_id=? ORDER BY id DESC'); $q->execute([$uid]); $tokens=$q->fetchAll();
+    $q=db()->prepare("SELECT id,event_type,status,attempts,created_at FROM integration_events WHERE user_id=? ORDER BY id DESC LIMIT 20"); $q->execute([$uid]); $events=$q->fetchAll();
+    layout_header('Integration tools'); if (!empty($_SESSION['new_api_token'])) { echo '<div class="notice">Copy this token now; it will not be shown again: <code>'.e($_SESSION['new_api_token']).'</code></div>'; unset($_SESSION['new_api_token']); } ?>
+    <section class="panel"><h2>API tokens</h2><form method="post"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="create_token"><label>Token label<input name="label" maxlength="80" required></label><button>Create token</button></form>
+    <?php foreach($tokens as $t): ?><p><?=e($t['label'])?> · <?=e($t['created_at'])?> · <?=$t['revoked_at']?'Revoked':'Active'?><?php if(!$t['revoked_at']): ?><form method="post" style="display:inline"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="revoke_token"><input type="hidden" name="token_id" value="<?=$t['id']?>"><button>Revoke</button></form><?php endif; ?></p><?php endforeach; ?></section>
+    <section class="panel"><h2>Recent integration events</h2><?php foreach($events as $ev): ?><p>#<?=$ev['id']?> <?=e($ev['event_type'])?> · <?=e($ev['status'])?> · <?=e($ev['created_at'])?></p><?php endforeach; ?><p class="muted">Process queued events with php worker.php. Production deployments should use RabbitMQ or Kafka.</p></section><?php layout_footer(); exit;
+}
+if ($page === 'import') {
+    layout_header('Import transactions'); if (!empty($error)) echo '<div class="error">'.e($error).'</div>'; if (!empty($notice)) echo '<div class="notice">'.e($notice).'</div>'; ?>
+    <section class="panel"><p>CSV headers: date,type,category,amount,description. Date format: YYYY-MM-DD. Import is all-or-nothing.</p><form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><label>CSV file<input type="file" name="csv" accept=".csv,text/csv" required></label><button>Import</button></form><p><a href="transactions.csv.php">Download your transactions as CSV</a></p></section><?php layout_footer(); exit;
 }
 if ($page === 'budgets') {
     $cats = db()->query("SELECT id,name FROM categories WHERE type='expense' ORDER BY name")->fetchAll();

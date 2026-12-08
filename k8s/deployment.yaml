@@ -1,0 +1,28 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: mts-web }
+spec:
+  replicas: 2
+  selector: { matchLabels: { app: mts-web } }
+  template:
+    metadata: { labels: { app: mts-web } }
+    spec:
+      containers:
+        - name: web
+          image: mts-web:latest
+          ports: [{ containerPort: 80 }]
+          env:
+            - { name: DB_HOST, valueFrom: { secretKeyRef: { name: mts-secrets, key: db-host } } }
+            - { name: DB_NAME, value: money_tracking_system }
+            - { name: DB_USER, valueFrom: { secretKeyRef: { name: mts-secrets, key: db-user } } }
+            - { name: DB_PASS, valueFrom: { secretKeyRef: { name: mts-secrets, key: db-pass } } }
+          readinessProbe: { httpGet: { path: /, port: 80 }, initialDelaySeconds: 5, periodSeconds: 10 }
+          resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 512Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: mts-web }
+spec:
+  selector: { app: mts-web }
+  ports: [{ port: 80, targetPort: 80 }]
+  type: ClusterIP

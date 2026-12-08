@@ -18,6 +18,20 @@ function user_summary(int $uid, ?string $month=null): array {
         'net'=>$tot['income']-$tot['expense'],'transactions'=>$count,
         'savings_total'=>$saved,'expense_categories'=>$byCategory];
 }
+
+function publish_event(int $uid, string $type, array $payload): void {
+    $q = db()->prepare("INSERT INTO integration_events(user_id,event_type,payload) VALUES(?,?,?)");
+    $q->execute([$uid, $type, json_encode($payload, JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR)]);
+}
+
+function api_user(): ?int {
+    $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    if (!preg_match('/^Bearer ([A-Za-z0-9_-]{40,})$/', $header, $m)) return null;
+    $q = db()->prepare('SELECT user_id FROM api_tokens WHERE token_hash=? AND revoked_at IS NULL');
+    $q->execute([hash('sha256', $m[1])]);
+    $id = $q->fetchColumn();
+    return $id === false ? null : (int)$id;
+}
 function ai_response(string $instructions, string $input): string {
     $key=getenv('OPENAI_API_KEY');
     if (!$key) throw new RuntimeException('AI is not configured. Set OPENAI_API_KEY on the PHP server.');
@@ -45,7 +59,7 @@ function layout_header(string $title): void {
     ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?=e($title)?> · <?=APP_NAME?></title><link rel="stylesheet" href="style.css"></head><body>
     <header class="top"><a class="brand" href="index.php">₱ MTS</a><?php if($u): ?><nav>
-    <a href="index.php">Dashboard</a><a href="index.php?page=transactions">Transactions</a><a href="index.php?page=budgets">Budgets</a><a href="index.php?page=savings">Savings</a><a href="index.php?page=ai">AI Assistant</a><a href="index.php?page=report">AI Report</a><a href="index.php?page=logout">Logout</a>
+    <a href="index.php">Dashboard</a><a href="index.php?page=transactions">Transactions</a><a href="index.php?page=import">Import/Export</a><a href="index.php?page=budgets">Budgets</a><a href="index.php?page=savings">Savings</a><a href="index.php?page=integration">Integration</a><a href="index.php?page=ai">AI Assistant</a><a href="index.php?page=report">AI Report</a><a href="index.php?page=logout">Logout</a>
     </nav><?php endif; ?></header><main class="wrap"><h1><?=e($title)?></h1><?php
 }
 function layout_footer(): void { ?></main><footer>Money Tracking System · Educational project</footer></body></html><?php }

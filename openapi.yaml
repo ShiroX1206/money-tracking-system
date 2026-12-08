@@ -1,0 +1,40 @@
+openapi: 3.0.3
+info:
+  title: Money Tracking System API
+  version: 1.0.0
+  description: User-scoped transaction integration API. HTTPS is required outside local development.
+servers:
+  - url: http://localhost/money-tracking-system
+paths:
+  /api.php:
+    get:
+      summary: List the signed-in token owner's latest transactions
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: User transactions }
+        '401': { description: Missing or invalid token }
+    post:
+      summary: Create a transaction and publish a transaction.created event
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, amount, date, category_id]
+              properties:
+                type: { type: string, enum: [income, expense] }
+                amount: { type: number, exclusiveMinimum: 0 }
+                date: { type: string, format: date }
+                category_id: { type: integer }
+                description: { type: string, maxLength: 255 }
+      responses:
+        '201': { description: Transaction created }
+        '401': { description: Missing or invalid token }
+        '422': { description: Invalid input }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
