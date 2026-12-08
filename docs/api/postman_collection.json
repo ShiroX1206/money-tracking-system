@@ -4,7 +4,7 @@
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://localhost/money/api/v1" },
+    { "key": "baseUrl", "value": "http://localhost/money-tracking-system/api/v1/" },
     { "key": "token", "value": "paste-token-from-Integration-page" },
     { "key": "transactionId", "value": "1" },
     { "key": "categoryId", "value": "1" }

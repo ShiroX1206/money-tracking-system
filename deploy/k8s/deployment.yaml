@@ -16,6 +16,9 @@ spec:
             - { name: DB_NAME, value: money_tracking_system }
             - { name: DB_USER, valueFrom: { secretKeyRef: { name: mts-secrets, key: db-user } } }
             - { name: DB_PASS, valueFrom: { secretKeyRef: { name: mts-secrets, key: db-pass } } }
+            - { name: MTS_TRUST_PROXY, value: "1" }
+            - { name: OPENAI_API_KEY, valueFrom: { secretKeyRef: { name: mts-secrets, key: openai-api-key, optional: true } } }
+            - { name: OPENAI_MODEL, valueFrom: { secretKeyRef: { name: mts-secrets, key: openai-model, optional: true } } }
           readinessProbe: { httpGet: { path: /health.php, port: 80 }, initialDelaySeconds: 5, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /health.php, port: 80 }, initialDelaySeconds: 20, periodSeconds: 20 }
           resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { cpu: 500m, memory: 512Mi } }

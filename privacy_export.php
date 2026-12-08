@@ -15,4 +15,6 @@ $data=[
 ];
 audit_log($uid,'personal_data_export');
 header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store'); header('Content-Disposition: attachment; filename="mts-personal-data.json"');
-echo json_encode($data,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE);
+$json=json_encode($data,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);
+if ($json===false) { http_response_code(500); echo json_encode(['error'=>'The export could not be encoded.']); exit; }
+echo $json;

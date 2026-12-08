@@ -9,6 +9,22 @@ async function postForm(form, endpoint, output, key) {
   } catch(err) { box.textContent='Error: '+err.message; }
 }
 document.addEventListener('DOMContentLoaded',()=>{
+ const typeSelect=document.querySelector('form select[name="type"]');
+ const categorySelect=document.querySelector('form select[name="category_id"]');
+ if(typeSelect&&categorySelect){
+   const filterCategories=()=>{
+     const type=typeSelect.value; let firstMatch=null;
+     for(const option of categorySelect.options){
+       const matches=option.dataset.type===type;
+       option.hidden=!matches; option.disabled=!matches;
+       if(matches&&!firstMatch) firstMatch=option;
+     }
+     const selected=categorySelect.selectedOptions[0];
+     if((!selected||selected.disabled)&&firstMatch) categorySelect.value=firstMatch.value;
+   };
+   typeSelect.addEventListener('change',filterCategories);
+   filterCategories();
+ }
  const ask=document.getElementById('ask');
  if(ask) ask.addEventListener('submit',async e=>{
    e.preventDefault(); const chat=document.getElementById('chat');

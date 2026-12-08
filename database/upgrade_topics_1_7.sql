@@ -1,5 +1,6 @@
 -- Apply to an existing Money Tracking System database after updating the app.
--- Safe to re-run: all schema additions use CREATE TABLE IF NOT EXISTS.
+-- Safe to re-run: table additions use CREATE TABLE IF NOT EXISTS and the
+-- foreign-key changes drop/re-add the same named constraints.
 CREATE TABLE IF NOT EXISTS api_tokens (
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  user_id BIGINT UNSIGNED NOT NULL,
@@ -62,3 +63,10 @@ CREATE TABLE IF NOT EXISTS audit_logs (
  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
  INDEX idx_audit_user_date(user_id,created_at)
 ) ENGINE=InnoDB;
+
+-- Keep category cleanup consistent with user deletion. The application also
+-- deletes transactions/budgets before categories, so this is safe for old data.
+ALTER TABLE transactions DROP FOREIGN KEY fk_tx_category;
+ALTER TABLE transactions ADD CONSTRAINT fk_tx_category FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE CASCADE;
+ALTER TABLE budgets DROP FOREIGN KEY fk_budget_category;
+ALTER TABLE budgets ADD CONSTRAINT fk_budget_category FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE CASCADE;

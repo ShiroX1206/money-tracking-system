@@ -4,9 +4,9 @@ info:
   version: 1.0.0
   description: User-scoped JSON API. Send a bearer token from the Integration page. Use HTTPS outside local development.
 servers:
-  - url: http://localhost/money
+  - url: http://localhost/money-tracking-system
 paths:
-  /api/v1:
+  /api/v1/:
     get:
       summary: List transactions, get one transaction, categories, or current-month summary
       security: [{ bearerAuth: [] }]
@@ -70,6 +70,7 @@ paths:
       parameters: [{ in: query, name: id, required: true, schema: { type: integer } }]
       responses:
         '200': { description: Transaction deleted }
+        '400': { description: Missing or invalid transaction id }
         '401': { description: Missing or invalid token }
         '403': { description: Token scope does not allow writing }
         '404': { description: Transaction not found }
@@ -83,7 +84,7 @@ components:
       required: [type, amount, date, category_id]
       properties:
         type: { type: string, enum: [income, expense] }
-        amount: { type: number, exclusiveMinimum: 0 }
+        amount: { type: number, exclusiveMinimum: 0, maximum: 9999999999.99 }
         date: { type: string, format: date }
         category_id: { type: integer, minimum: 1 }
         description: { type: string, maxLength: 255 }

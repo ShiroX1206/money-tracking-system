@@ -7,7 +7,9 @@ services:
       DB_NAME: money_tracking_system
       DB_USER: mts
       DB_PASS: ${DB_PASS:?Set DB_PASS in .env}
+      MTS_TRUST_PROXY: ${MTS_TRUST_PROXY:-0}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
     depends_on:
       db: { condition: service_healthy }
   db:

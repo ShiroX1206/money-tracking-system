@@ -157,6 +157,35 @@ body {
   border-color: rgba(255, 255, 255, 0.4);
 }
 
+.top nav .logout-form {
+  display: inline;
+  margin: 0;
+  padding: 0;
+}
+
+.top nav .logout-form button.logout {
+  width: auto;
+  margin-left: 6px;
+  padding: 7px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.76);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.top nav .logout-form button.logout:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.4);
+  transform: none;
+  box-shadow: none;
+}
+
 /* ------------------------------- Layout ------------------------------ */
 
 .wrap {
@@ -519,6 +548,7 @@ button.danger:hover {
 }
 
 .inline-form button {
+  width: auto;
   padding: 5px 12px;
   border: 1px solid var(--line-strong);
   background: var(--surface);
@@ -823,7 +853,8 @@ footer {
     max-width: 92%;
   }
 
-  .top nav a.logout {
+  .top nav a.logout,
+  .top nav .logout-form button.logout {
     margin-left: 0;
   }
 }

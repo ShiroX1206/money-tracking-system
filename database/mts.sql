@@ -30,7 +30,7 @@ CREATE TABLE transactions (
  transaction_date DATE NOT NULL,
  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
  CONSTRAINT fk_tx_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
- CONSTRAINT fk_tx_category FOREIGN KEY(category_id) REFERENCES categories(id),
+ CONSTRAINT fk_tx_category FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE CASCADE,
  INDEX idx_tx_user_date(user_id,transaction_date)
 ) ENGINE=InnoDB;
 
@@ -42,7 +42,7 @@ CREATE TABLE budgets (
  year SMALLINT UNSIGNED NOT NULL,
  amount DECIMAL(12,2) NOT NULL,
  CONSTRAINT fk_budget_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
- CONSTRAINT fk_budget_category FOREIGN KEY(category_id) REFERENCES categories(id),
+ CONSTRAINT fk_budget_category FOREIGN KEY(category_id) REFERENCES categories(id) ON DELETE CASCADE,
  UNIQUE KEY uq_budget(user_id,category_id,month,year)
 ) ENGINE=InnoDB;
 

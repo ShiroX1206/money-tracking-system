@@ -1,5 +1,6 @@
 <?php
 // CLI event subscriber. Use --loop for a continuously running worker.
+define('MTS_SKIP_SESSION', true);
 require_once __DIR__.'/src/helpers.php';
 if (PHP_SAPI!=='cli') { http_response_code(404); exit; }
 
@@ -8,7 +9,9 @@ function process_events(): int {
     for ($i=0;$i<50;$i++) {
         $db=db(); $eventId=null; $db->beginTransaction();
         try {
-            $event=$db->query("SELECT id,user_id,event_type,payload FROM integration_events WHERE status='pending' AND attempts<3 ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED")->fetch();
+            // No SKIP LOCKED: workers must process the oldest pending event first so
+            // a later transaction.deleted event cannot be applied before its create.
+            $event=$db->query("SELECT id,user_id,event_type,payload FROM integration_events WHERE status='pending' AND attempts<3 ORDER BY id LIMIT 1 FOR UPDATE")->fetch();
             if (!$event) { $db->commit(); break; }
             $eventId=(int)$event['id']; $payload=json_decode($event['payload'],true,512,JSON_THROW_ON_ERROR);
             if ($event['event_type']==='transaction.created' || $event['event_type']==='transaction.updated') {
@@ -26,7 +29,7 @@ function process_events(): int {
         } catch(Throwable $e) {
             if ($db->inTransaction()) $db->rollBack();
             if ($eventId!==null) {
-                $q=$db->prepare("UPDATE integration_events SET attempts=attempts+1,status=IF(attempts+1>=3,'failed','pending') WHERE id=? AND status='pending'"); $q->execute([$eventId]);
+                $q=$db->prepare("UPDATE integration_events SET attempts=attempts+1,status=IF(attempts>=3,'failed','pending') WHERE id=? AND status='pending'"); $q->execute([$eventId]);
             }
             fwrite(STDERR,'Event processing failed; retry will be attempted when eligible.'.PHP_EOL);
         }

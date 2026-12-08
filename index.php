@@ -1,8 +1,12 @@
 <?php
 require_once __DIR__ . '/src/helpers.php';
 verify_csrf();
-$page = $_GET['page'] ?? 'dashboard';
+$page = is_string($_GET['page'] ?? null) ? $_GET['page'] : 'dashboard';
 if ($page === 'logout') {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        header('Location: index.php');
+        exit;
+    }
     $_SESSION = [];
     if (ini_get('session.use_cookies')) {
         $p = session_get_cookie_params();
@@ -13,10 +17,10 @@ if ($page === 'logout') {
     exit;
 }
 if ($page === 'register' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $name = trim($_POST['name'] ?? '');
-    $email = strtolower(trim($_POST['email'] ?? ''));
-    $pass = $_POST['password'] ?? '';
-    if ($name && filter_var($email, FILTER_VALIDATE_EMAIL) && strlen($pass) >= 12) {
+    $name = trim(post_str('name'));
+    $email = strtolower(trim(post_str('email')));
+    $pass = post_str('password');
+    if ($name !== '' && strlen($name) <= 120 && strlen($email) <= 190 && filter_var($email, FILTER_VALIDATE_EMAIL) && strlen($pass) >= 12 && strlen($pass) <= 4096) {
         try {
             $q = db()->prepare("INSERT INTO users(full_name,email,password_hash) VALUES(?,?,?)");
             $q->execute([$name, $email, password_hash($pass, PASSWORD_DEFAULT)]);
@@ -26,13 +30,13 @@ if ($page === 'register' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Email is already registered or registration failed.';
         }
     } else
-        $error = 'Enter a name, valid email, and password with at least 12 characters.';
+        $error = 'Enter a name (max 120 characters), a valid email, and a password with at least 12 characters.';
 }
 if ($page === 'login' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $q = db()->prepare("SELECT id,full_name,email,password_hash,role FROM users WHERE email=?");
-    $q->execute([strtolower(trim($_POST['email'] ?? ''))]);
+    $q->execute([strtolower(trim(post_str('email')))]);
     $u = $q->fetch();
-    $submittedPassword = $_POST['password'] ?? '';
+    $submittedPassword = post_str('password');
     $passwordOk = $u ? password_verify($submittedPassword, $u['password_hash']) : password_verify($submittedPassword, '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.');
     if ($u && $passwordOk) {
         session_regenerate_id(true);
@@ -47,6 +51,8 @@ if (in_array($page, ['login', 'register'], true)) {
     layout_header($page === 'login' ? 'Sign in' : 'Create account');
     if (!empty($_GET['created']))
         echo '<div class="notice">Account created. Please sign in.</div>';
+    if (!empty($_GET['deleted']))
+        echo '<div class="notice">Your account and associated data were removed.</div>';
     if (!empty($error))
         echo '<div class="error">' . e($error) . '</div>';
     ?>
@@ -64,11 +70,11 @@ if (in_array($page, ['login', 'register'], true)) {
 require_login();
 $uid = current_user()['id'];
 if ($page === 'transactions' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $type = $_POST['type'] ?? '';
+    $type = post_str('type');
     $db = db();
     $db->beginTransaction();
     try {
-        save_transaction($uid, (int) ($_POST['category_id'] ?? 0), $type, (float) ($_POST['amount'] ?? 0), (string) ($_POST['date'] ?? ''), trim($_POST['description'] ?? ''));
+        save_transaction($uid, (int) post_str('category_id', '0'), $type, (float) post_str('amount', '0'), post_str('date'), trim(post_str('description')));
         $db->commit();
     } catch (Throwable $e) {
         $db->rollBack();
@@ -81,16 +87,20 @@ if ($page === 'transactions' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 if ($page === 'integration' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $action = $_POST['action'] ?? '';
+    $action = post_str('action');
     if ($action === 'create_token') {
-        $scope = $_POST['scope'] ?? 'read';
-        $days = (int) ($_POST['valid_days'] ?? 90);
+        $scope = post_str('scope', 'read');
+        $days = (int) post_str('valid_days', '90');
+        $label = trim(post_str('label', 'Integration token'));
         if (!in_array($scope, ['read', 'write', 'read_write'], true) || !in_array($days, [30, 90, 365], true)) {
             header('Location: index.php?page=integration');
             exit;
         }
+        if (strlen($label) > 80) {
+            header('Location: index.php?page=integration&error=label');
+            exit;
+        }
         $plain = 'mts_' . bin2hex(random_bytes(32));
-        $label = trim($_POST['label'] ?? 'Integration token');
         $db = db();
         $db->beginTransaction();
         $q = $db->prepare('INSERT INTO api_tokens(user_id,token_hash,label) VALUES(?,?,?)');
@@ -104,7 +114,7 @@ if ($page === 'integration' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['new_api_token'] = $plain;
     } elseif ($action === 'revoke_token') {
         $q = db()->prepare('UPDATE api_tokens SET revoked_at=NOW() WHERE id=? AND user_id=? AND revoked_at IS NULL');
-        $q->execute([(int) ($_POST['token_id'] ?? 0), $uid]);
+        $q->execute([(int) post_str('token_id', '0'), $uid]);
         if ($q->rowCount())
             audit_log((int) $uid, 'api_token_revoked');
     }
@@ -121,7 +131,7 @@ if ($page === 'import' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($q->fetchColumn())
             $error = 'This exact file was already imported for this account.';
         $fh = fopen($_FILES['csv']['tmp_name'], 'r');
-        $head = $fh ? fgetcsv($fh) : false;
+        $head = $fh ? fgetcsv($fh, null, ',', '"', '') : false;
         if ($head && isset($head[0]))
             $head[0] = preg_replace('/^\xEF\xBB\xBF/', '', $head[0]);
         $head = $head ? array_map(fn($v) => strtolower(trim((string) $v)), $head) : false;
@@ -137,13 +147,13 @@ if ($page === 'import' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $count = 0;
             $line = 1;
             try {
-                while (($row = fgetcsv($fh)) !== false) {
+                while (($row = fgetcsv($fh, null, ',', '"', '')) !== false) {
                     $line++;
                     if ($line > 5001)
                         throw new RuntimeException('Row limit exceeded.');
                     if (count($row) === 1 && trim((string) $row[0]) === '')
                         continue;
-                    if (count($row) !== 5 || !in_array(strtolower(trim((string) $row[1])), ['income', 'expense'], true) || !is_numeric($row[3]) || (float) $row[3] <= 0)
+                    if (count($row) !== 5 || !in_array(strtolower(trim((string) $row[1])), ['income', 'expense'], true) || !is_numeric($row[3]) || !is_finite((float) $row[3]) || (float) $row[3] <= 0 || (float) $row[3] > MTS_MAX_AMOUNT)
                         throw new RuntimeException('Invalid row.');
                     $type = strtolower(trim((string) $row[1]));
                     $date = trim((string) $row[0]);
@@ -178,31 +188,34 @@ if ($page === 'import' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 if ($page === 'budgets' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $cat = (int) ($_POST['category_id'] ?? 0);
+    $cat = (int) post_str('category_id', '0');
     $month = filter_var($_POST['month'] ?? null, FILTER_VALIDATE_INT);
     $year = filter_var($_POST['year'] ?? null, FILTER_VALIDATE_INT);
-    $amount = $_POST['amount'] ?? '';
+    $amount = post_str('amount');
+    $amountValue = is_numeric($amount) ? (float) $amount : null;
     $check = db()->prepare("SELECT id FROM categories WHERE id=? AND type='expense' AND (user_id IS NULL OR user_id=?)");
     $check->execute([$cat, $uid]);
-    if (!$check->fetchColumn() || !$month || $month < 1 || $month > 12 || !$year || $year < 2000 || $year > 2100 || !is_numeric($amount) || (float) $amount <= 0)
+    if (!$check->fetchColumn() || !$month || $month < 1 || $month > 12 || !$year || $year < 2000 || $year > 2100 || $amountValue === null || !is_finite($amountValue) || $amountValue <= 0 || $amountValue > MTS_MAX_AMOUNT)
         $error = 'Choose an expense category, valid month/year, and positive budget amount.';
     else {
         $q = db()->prepare("INSERT INTO budgets(user_id,category_id,month,year,amount) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE amount=VALUES(amount)");
-        $q->execute([$uid, $cat, $month, $year, (float) $amount]);
+        $q->execute([$uid, $cat, $month, $year, $amountValue]);
         header('Location: index.php?page=budgets');
         exit;
     }
 }
 if ($page === 'savings' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $name = trim($_POST['name'] ?? '');
-    $target = $_POST['target'] ?? '';
-    $current = $_POST['current'] ?? 0;
-    $date = $_POST['target_date'] ?? '';
-    if ($name === '' || !is_numeric($target) || (float) $target <= 0 || !is_numeric($current) || (float) $current < 0 || ($date !== '' && !valid_iso_date($date)))
-        $error = 'Enter a goal name, positive target, non-negative saved amount, and valid target date.';
+    $name = trim(post_str('name'));
+    $target = post_str('target');
+    $current = post_str('current', '0');
+    $date = post_str('target_date');
+    $targetValue = is_numeric($target) ? (float) $target : null;
+    $currentValue = is_numeric($current) ? (float) $current : null;
+    if ($name === '' || strlen($name) > 120 || $targetValue === null || !is_finite($targetValue) || $targetValue <= 0 || $targetValue > MTS_MAX_AMOUNT || $currentValue === null || !is_finite($currentValue) || $currentValue < 0 || $currentValue > MTS_MAX_AMOUNT || ($date !== '' && !valid_iso_date($date)))
+        $error = 'Enter a goal name (max 120 characters), positive target, non-negative saved amount, and valid target date.';
     else {
         $q = db()->prepare("INSERT INTO savings_goals(user_id,name,target_amount,current_amount,target_date) VALUES(?,?,?,?,?)");
-        $q->execute([$uid, substr($name, 0, 120), (float) $target, (float) $current, $date ?: null]);
+        $q->execute([$uid, $name, $targetValue, $currentValue, $date ?: null]);
         header('Location: index.php?page=savings');
         exit;
     }
@@ -213,15 +226,17 @@ if ($page === 'ai' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         if (($_POST['ai_consent'] ?? '') !== '1')
             throw new RuntimeException('Please review and accept the AI data notice before sending.');
         $summary = user_summary($uid);
-        $question = trim($_POST['question'] ?? '');
+        $question = trim(post_str('question'));
         if ($question === '')
             throw new RuntimeException('Please enter a question.');
+        if (strlen($question) > 4000)
+            throw new RuntimeException('Please shorten your question to 4,000 characters or fewer.');
         $answer = ai_response("You are MTS, a careful personal-finance tracking assistant. Use only the provided user summary. Do not invent transactions or claim to access bank accounts. Give general budgeting education, not regulated financial, tax, or investment advice. If data is missing, say so. Be concise.", "User financial summary:\n" . json_encode($summary) . "\n\nQuestion: " . $question);
         echo json_encode(['ok' => true, 'answer' => $answer]);
     } catch (Throwable $e) {
         error_log('MTS assistant request failed: ' . $e->getMessage());
         http_response_code(400);
-        $safe = in_array($e->getMessage(), ['Please review and accept the AI data notice before sending.', 'Please enter a question.', 'AI is not configured. Set OPENAI_API_KEY on the PHP server.'], true) ? $e->getMessage() : 'The assistant could not complete this request.';
+        $safe = in_array($e->getMessage(), ['Please review and accept the AI data notice before sending.', 'Please enter a question.', 'Please shorten your question to 4,000 characters or fewer.', 'AI is not configured. Set OPENAI_API_KEY on the PHP server.'], true) ? $e->getMessage() : 'The assistant could not complete this request.';
         echo json_encode(['ok' => false, 'error' => $safe]);
     }
     exit;
@@ -231,7 +246,8 @@ if ($page === 'report' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if (($_POST['ai_consent'] ?? '') !== '1')
             throw new RuntimeException('Please review and accept the AI data notice before sending.');
-        $month = preg_match('/^\d{4}-\d{2}$/', $_POST['month'] ?? '') ? $_POST['month'] : date('Y-m');
+        $rawMonth = post_str('month');
+        $month = (preg_match('/^\d{4}-\d{2}$/', $rawMonth) && valid_iso_date($rawMonth . '-01')) ? $rawMonth : date('Y-m');
         $summary = user_summary($uid, $month);
         $report = ai_response("Write a structured monthly personal-finance report with headings: Overview, Spending observations, Budget suggestions, Next-month actions. Use only supplied figures. Do not invent facts. Mention that this is informational, not professional financial advice.", "Create a report for " . $month . " using these verified calculations:\n" . json_encode($summary));
         echo json_encode(['ok' => true, 'report' => $report, 'summary' => $summary]);
@@ -261,7 +277,7 @@ if ($page === 'transactions') {
                         <option value="income">Income</option>
                     </select></label>
                 <label>Category<select name="category_id"><?php foreach ($cats as $c): ?>
-                            <option value="<?= $c['id'] ?>"><?= e($c['name']) ?> (<?= e($c['type']) ?>)</option>
+                            <option value="<?= $c['id'] ?>" data-type="<?= e($c['type']) ?>"><?= e($c['name']) ?> (<?= e($c['type']) ?>)</option>
                         <?php endforeach; ?>
                     </select></label>
                 <label>Amount (₱)<input type="number" name="amount" step=".01" min=".01" required></label><label>Date<input
@@ -291,17 +307,19 @@ if ($page === 'transactions') {
             </table>
         </div>
     </section>
-    <?php layout_footer();
+    <script src="assets/app.js"></script><?php layout_footer();
     exit;
 }
 if ($page === 'integration') {
-    $q = db()->prepare("SELECT t.id,t.label,t.created_at,t.revoked_at,COALESCE(p.scope,'read_write') scope,p.expires_at FROM api_tokens t LEFT JOIN api_token_policies p ON p.token_id=t.id WHERE t.user_id=? ORDER BY t.id DESC");
+    $q = db()->prepare("SELECT t.id,t.label,t.created_at,t.revoked_at,COALESCE(p.scope,'none') scope,p.expires_at FROM api_tokens t LEFT JOIN api_token_policies p ON p.token_id=t.id WHERE t.user_id=? ORDER BY t.id DESC");
     $q->execute([$uid]);
     $tokens = $q->fetchAll();
     $q = db()->prepare("SELECT id,event_type,status,attempts,created_at FROM integration_events WHERE user_id=? ORDER BY id DESC LIMIT 20");
     $q->execute([$uid]);
     $events = $q->fetchAll();
     layout_header('Integration tools');
+    if (($_GET['error'] ?? '') === 'label')
+        echo '<div class="error">Token labels must be 80 characters or fewer.</div>';
     if (!empty($_SESSION['new_api_token'])) {
         echo '<div class="notice">Copy this token now; it will not be shown again: <code>' . e($_SESSION['new_api_token']) . '</code></div>';
         unset($_SESSION['new_api_token']);
@@ -364,16 +382,28 @@ if ($page === 'privacy') {
         $check = db()->prepare('SELECT password_hash FROM users WHERE id=?');
         $check->execute([$uid]);
         $passwordHash = $check->fetchColumn();
-        if (($_POST['confirm_text'] ?? '') !== 'DELETE' || !$passwordHash || !password_verify($_POST['password'] ?? '', $passwordHash))
+        if (post_str('confirm_text') !== 'DELETE' || !$passwordHash || !password_verify(post_str('password'), $passwordHash))
             $error = 'Type DELETE and enter your password to confirm account removal.';
         else {
             $db = db();
             $db->beginTransaction();
             try {
-                $q = $db->prepare('DELETE FROM audit_logs WHERE user_id=?');
-                $q->execute([$uid]);
-                $q = $db->prepare('DELETE FROM integration_metrics WHERE user_id=?');
-                $q->execute([$uid]);
+                // Remove rows that reference categories/accounts before deleting the user.
+                // transactions and budgets must go before user-owned categories.
+                foreach ([
+                    'integration_metrics',
+                    'integration_events',
+                    'import_batches',
+                    'audit_logs',
+                    'budgets',
+                    'transactions',
+                    'savings_goals',
+                    'api_tokens',
+                    'categories',
+                ] as $table) {
+                    $q = $db->prepare("DELETE FROM $table WHERE user_id=?");
+                    $q->execute([$uid]);
+                }
                 $q = $db->prepare('DELETE FROM users WHERE id=?');
                 $q->execute([$uid]);
                 $db->commit();

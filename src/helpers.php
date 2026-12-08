@@ -9,6 +9,7 @@ function valid_iso_date(string $value): bool {
 
 function user_summary(int $uid, ?string $month=null): array {
     $month = $month ?: date('Y-m');
+    if (!preg_match('/^\d{4}-\d{2}$/', $month) || !valid_iso_date($month.'-01')) $month = date('Y-m');
     $start = $month.'-01';
     $end = date('Y-m-t', strtotime($start));
     $q=db()->prepare("SELECT transaction_type, COALESCE(SUM(amount),0) total FROM transactions WHERE user_id=? AND transaction_date BETWEEN ? AND ? GROUP BY transaction_type");
@@ -16,6 +17,8 @@ function user_summary(int $uid, ?string $month=null): array {
     foreach($q as $r) $tot[$r['transaction_type']] = (float)$r['total'];
     $q=db()->prepare("SELECT c.name, SUM(t.amount) total FROM transactions t JOIN categories c ON c.id=t.category_id WHERE t.user_id=? AND t.transaction_type='expense' AND t.transaction_date BETWEEN ? AND ? GROUP BY c.id,c.name ORDER BY total DESC LIMIT 8");
     $q->execute([$uid,$start,$end]); $byCategory=$q->fetchAll();
+    foreach($byCategory as &$category) $category['total']=(float)$category['total'];
+    unset($category);
     $q=db()->prepare("SELECT COUNT(*) FROM transactions WHERE user_id=? AND transaction_date BETWEEN ? AND ?");
     $q->execute([$uid,$start,$end]); $count=(int)$q->fetchColumn();
     $q=db()->prepare("SELECT COALESCE(SUM(current_amount),0) FROM savings_goals WHERE user_id=?");
@@ -36,7 +39,7 @@ function audit_log(?int $uid, string $action): void {
 }
 
 function save_transaction(int $uid, int $categoryId, string $type, float $amount, string $date, string $description=''): int {
-    if (!in_array($type,['income','expense'],true) || $amount<=0 || !is_finite($amount) || !valid_iso_date($date)) throw new InvalidArgumentException('Transaction values are invalid.');
+    if (!in_array($type,['income','expense'],true) || $amount<=0 || !is_finite($amount) || $amount>MTS_MAX_AMOUNT || !valid_iso_date($date)) throw new InvalidArgumentException('Transaction values are invalid.');
     $q=db()->prepare('SELECT id FROM categories WHERE id=? AND (user_id=? OR user_id IS NULL) AND type=?');
     $q->execute([$categoryId,$uid,$type]);
     if (!$q->fetchColumn()) throw new InvalidArgumentException('Category is unavailable for this transaction.');
@@ -50,7 +53,7 @@ function save_transaction(int $uid, int $categoryId, string $type, float $amount
 function api_identity(): ?array {
     $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
     if (!preg_match('/^Bearer ([A-Za-z0-9_-]{40,})$/', $header, $m)) return null;
-    $q = db()->prepare('SELECT t.user_id,COALESCE(p.scope,\'read_write\') scope,p.expires_at FROM api_tokens t LEFT JOIN api_token_policies p ON p.token_id=t.id WHERE t.token_hash=? AND t.revoked_at IS NULL AND (p.expires_at IS NULL OR p.expires_at>NOW())');
+    $q = db()->prepare('SELECT t.user_id,p.scope,p.expires_at FROM api_tokens t JOIN api_token_policies p ON p.token_id=t.id WHERE t.token_hash=? AND t.revoked_at IS NULL AND p.expires_at>NOW()');
     $q->execute([hash('sha256', $m[1])]);
     $identity=$q->fetch();
     return $identity ?: null;
@@ -58,8 +61,9 @@ function api_identity(): ?array {
 function ai_response(string $instructions, string $input): string {
     $key=getenv('OPENAI_API_KEY');
     if (!$key) throw new RuntimeException('AI is not configured. Set OPENAI_API_KEY on the PHP server.');
-    $model=getenv('OPENAI_MODEL') ?: 'gpt-6.2-astra';
-    $payload=json_encode(['model'=>$model,'instructions'=>$instructions,'input'=>$input], JSON_UNESCAPED_UNICODE);
+    $model=getenv('OPENAI_MODEL') ?: 'gpt-4o-mini';
+    $payload=json_encode(['model'=>$model,'instructions'=>$instructions,'input'=>$input], JSON_UNESCAPED_UNICODE|JSON_INVALID_UTF8_SUBSTITUTE);
+    if ($payload===false) throw new RuntimeException('The AI request could not be encoded.');
     $ch=curl_init('https://api.openai.com/v1/responses');
     curl_setopt_array($ch,[
         CURLOPT_POST=>true, CURLOPT_RETURNTRANSFER=>true, CURLOPT_TIMEOUT=>45,
@@ -90,7 +94,7 @@ function layout_header(string $title): void {
     <meta name="theme-color" content="#0a2d26">
     <title><?=e($title)?> · <?=APP_NAME?></title><link rel="stylesheet" href="assets/style.css"></head><body class="page-<?=e($page)?>">
     <header class="top"><a class="brand" href="index.php"><span class="brand-mark" aria-hidden="true">₱</span><span>MTS</span></a><?php if($u): ?><nav aria-label="Main navigation">
-    <?php foreach($nav as $key=>$label): ?><a href="index.php<?= $key==='dashboard' ? '' : '?page='.e($key) ?>"<?= $page===$key ? ' aria-current="page"' : '' ?>><?= e($label) ?></a><?php endforeach; ?><a class="logout" href="index.php?page=logout">Logout</a>
+    <?php foreach($nav as $key=>$label): ?><a href="index.php<?= $key==='dashboard' ? '' : '?page='.e($key) ?>"<?= $page===$key ? ' aria-current="page"' : '' ?>><?= e($label) ?></a><?php endforeach; ?><form method="post" action="index.php?page=logout" class="logout-form"><input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>"><button type="submit" class="logout">Logout</button></form>
     </nav><?php endif; ?></header><main class="wrap"><h1><?=e($title)?></h1><?php
 }
 function layout_footer(): void { ?></main><footer>Money Tracking System · Educational project</footer></body></html><?php }

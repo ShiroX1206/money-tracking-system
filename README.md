@@ -17,13 +17,13 @@
 7. Register an account. The first registered account is a regular user; promote an administrator manually in phpMyAdmin by setting `users.role='admin'`.
 
 ## AI features
-The AI Assistant and Generative Report use the OpenAI Responses API from PHP server-side. Set `OPENAI_API_KEY` and optionally `OPENAI_MODEL` (default: `gpt-6.2-astra`). If no key is configured, the app displays a clear setup message; all non-AI financial functions still work.
+The AI Assistant and Generative Report use the OpenAI Responses API from PHP server-side. Set `OPENAI_API_KEY` and `OPENAI_MODEL` (the code default is `gpt-4o-mini`; set it to a model available to your account). If no key is configured, the app displays a clear setup message; all non-AI financial functions still work.
 AI receives only a summarized set of the signed-in user's own financial records. Do not submit bank credentials, card numbers, or other secrets. AI output is informational, may be inaccurate, and is not financial advice.
 
 ## Included
 - Registration/login/logout with password hashing and session checks
 - User-owned transactions, categories, budgets and savings goals
-- Dashboard calculations and monthly chart
+- Dashboard calculations and recent activity
 - AI chat based on the signed-in user's summary
 - AI-generated monthly narrative report
 - MySQL schema and seed categories
@@ -34,7 +34,7 @@ AI receives only a summarized set of the signed-in user's own financial records.
 - Architecture/topic map and ISO/IEC 25010 review checklist in `docs/ARCHITECTURE.md`
 
 ## Integration and deployment notes
-See `docs/ARCHITECTURE.md` and `docs/COURSE_ARTIFACTS.md` for the topic 1–7 map, architecture diagrams, framework mappings and implementation limits. See `docs/OPERATIONS.md` for migration and backup guidance. Importing transactions requires the header `date,type,category,amount,description`. API tokens are created under Integration, shown once, and can be restricted to read or write with a fixed expiry; send them as `Authorization: Bearer <token>`. The versioned API is under `/api/v1/`; import `docs/api/postman_collection.json` for sample requests (the OpenAPI contract is `docs/api/openapi.yaml`). Use HTTPS outside local development. For existing databases, apply `database/upgrade_topics_1_7.sql` after updating the app. For containers, copy `.env.example` to `.env`, replace both placeholder passwords with strong random values, then run `docker compose up --build`. Kubernetes requires an external MySQL database and a Secret named `mts-secrets` (create it with `kubectl create secret generic mts-secrets --from-literal=db-host=... --from-literal=db-user=... --from-literal=db-pass=...`). Replace the example image tag with the image in your registry. `deploy/k8s/ingress-tls.example.yaml` is an ingress-controller-specific TLS starting point. Keep web replicas at one until PHP sessions use shared storage.
+See `docs/ARCHITECTURE.md` and `docs/COURSE_ARTIFACTS.md` for the topic 1–7 map, architecture diagrams, framework mappings and implementation limits. See `docs/OPERATIONS.md` for migration and backup guidance. Importing transactions requires the header `date,type,category,amount,description`. API tokens are created under Integration, shown once, and can be restricted to read or write with a fixed expiry; send them as `Authorization: Bearer <token>`. The versioned API is under `/api/v1/`; import `docs/api/postman_collection.json` for sample requests (the OpenAPI contract is `docs/api/openapi.yaml`). Use HTTPS outside local development. For existing databases, apply `database/upgrade_topics_1_7.sql` after updating the app. For containers, copy `.env.example` to `.env`, replace both placeholder passwords with strong random values, then run `docker compose up --build`. Kubernetes requires an external MySQL database and a Secret named `mts-secrets` (create it with `kubectl create secret generic mts-secrets --from-literal=db-host=... --from-literal=db-user=... --from-literal=db-pass=...`; add `--from-literal=openai-api-key=...` and optionally `--from-literal=openai-model=...` to enable AI features). Replace the example image tag with the image in your registry. `deploy/k8s/ingress-tls.example.yaml` is an ingress-controller-specific TLS starting point. Keep web replicas at one until PHP sessions use shared storage.
 
 ## Project structure
 ```
